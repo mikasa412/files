@@ -1,0 +1,55 @@
+# Notes:
+# - any commands run with "RUN" will be completed when the container is BUILT, not when it is started.
+#   conversely, commands run with "CMD" will be completed when the container is STARTED(or run), not when it is BUILT.
+#
+# - your .env file needs to be in the place where you run the container start command
+#
+# - to build the container run "podman build --tag mycontainername ."
+#   (assuming that the containerfile is in your working directory)
+#
+# - you will need a named volume (storage for the container that persists between restarts)
+#   to create this named volume, run "podman volume create mydata"
+#   to start the container using the volume, run "podman run -d -v mydata:/path/to/mountpoint/inside/container mycontainername"
+#   to attach to the container, run "podman attach mycontainername"
+#   the mountpoint path will be where mariadb stores its data, check alpine wiki for that info
+#
+# - on first run, you will need to initialize the database and import the database in .sql format.
+#   see https://wiki.alpinelinux.org/wiki/MariaDB for more information about the init process.
+#   follow this guide (https://www.digitalocean.com/community/tutorials/how-to-import-and-export-databases-in-mysql-or-mariadb)
+#   to figure out how to dump the db and import it 
+#   hopefully "podman attach mycontainername" will work, so you can use that to login to the container and run the commands
+
+# our base image
+FROM alpine:latest
+
+# we will need to be root for some operations
+USER root
+
+# NOTE: on first run, you will need to initialize the database and import the database in .sql format.
+#       see https://wiki.alpinelinux.org/wiki/MariaDB for more information.
+
+# tell the Alpine PacKage manager (APK) to install mariadb and the mariadb cli tools, nodejs and npm, and finally git
+RUN apk add mariadb mariadb-client nodejs npm git
+
+# set working directory to the place that we will install stripes
+WORKDIR /app
+
+# get the code from github (will clone into /app/stripes
+RUN git clone https://github.com/mikasa412/stripes.git
+
+# go to the cloned files
+WORKDIR /app/stripes
+
+# install dependencies specified in package-lock.json
+# the "&&" tells the shell to run both of them one after the other, and the "\" tells bash to ignore the linebreak
+RUN npm install && \
+    npm run build
+
+# copy the env file from the host's working directory to /app/stripes/.env
+COPY .env .env
+
+# tell podman to run as the unprivileged "stripes" user when the container starts
+USER stripes
+
+# start stripes!!!!
+CMD npm start
